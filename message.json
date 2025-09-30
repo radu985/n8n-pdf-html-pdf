@@ -1,0 +1,234 @@
+{
+  "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -192,
+        0
+      ],
+      "id": "527067b5-ed35-4b7b-acc8-0e235fc76e43",
+      "name": "When clicking ‘Execute workflow’"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Pass through prepared HTML from previous node\nconst html = $json.html || \"\";\nreturn {\n  json: { html }\n};\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1056,
+        0
+      ],
+      "id": "44a42057-a0a7-4898-bc83-86e491575367",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "operation": "Convert from PDF",
+        "url": "https://drive.google.com/file/d/14hZ9nXJT07L0xR6fgeE-prNqZEfm0IGG/view?usp=sharing",
+        "convertType": "toHtml",
+        "advancedOptions": {}
+      },
+      "type": "n8n-nodes-pdfco.PDFco Api",
+      "typeVersion": 1,
+      "position": [
+        32,
+        0
+      ],
+      "id": "6cb8c5b0-d853-47d7-a6a5-3dbb9385d34a",
+      "name": "PDFco Api",
+      "credentials": {
+        "pdfcoApi": {
+          "id": "KxfOobIf4HvSCCPv",
+          "name": "PDF.co account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "URL/HTML to PDF",
+        "convertType": "htmlToPDF",
+        "html": "={{ $json.html }}",
+        "advancedOptions": {
+          "pageSize": "A4",
+          "margin": "0",
+          "printBackground": true,
+          "mediaType": "print",
+          "dpi": 300,
+          "scale": 1,
+          "landscape": false
+        }
+      },
+      "type": "n8n-nodes-pdfco.PDFco Api",
+      "typeVersion": 1,
+      "position": [
+        1280,
+        0
+      ],
+      "id": "decb474a-7d55-4d48-8804-92b78825ac31",
+      "name": "PDFco Api1",
+      "credentials": {
+        "pdfcoApi": {
+          "id": "KxfOobIf4HvSCCPv",
+          "name": "PDF.co account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Bearbeite den folgenden HTML-Text.\n\n- Schwärze alle personenbezogenen Daten (Name, Adresse, Telefonnummer, E-Mail, Universität, Firma) durch ███.\n- Erhalte das Layout exakt: **keine Änderungen an Struktur, Tags, Attributen, Klassen, Inline-Styles oder CSS**.\n- Verändere keine Abstände oder Zeilenumbrüche (außer notwendige Zeichen für die Schwärzung).\n- Antworte ausschließlich mit dem geänderten HTML-Code (ohne Erklärungen, ohne Markdown, ohne ```-Codeblöcke).\n- Entferne oder verändere nicht den DOCTYPE, `<head>`, `<body>`, `<style>`, `<link>` oder `<script>`.\n- Ignoriere eingebettete Base64-Daten vollständig (z. B. data:image/...;base64,...).\n- Lasse Platzhalter wie __IMG_0__, __IMG_1__ usw. **unverändert**.\n\n{{ $json.placeholderHtml }}\n",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 2.2,
+      "position": [
+        480,
+        0
+      ],
+      "id": "ea537569-d6d5-465d-a96e-bb60a6ae0120",
+      "name": "AI Agent"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-4.1-mini"
+        },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        552,
+        224
+      ],
+      "id": "a825f494-523f-49ba-bd5e-4a3e5000e65f",
+      "name": "OpenAI Chat Model",
+      "credentials": {
+        "openAiApi": {
+          "id": "rePwTXNVCAbdWNIA",
+          "name": "OpenAi account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// 0️⃣ HTML aus vorherigem Node holen\nconst html = $json.body || $json.output || \"\";\n\n// Arrays für Bilder + Index vorbereiten\nconst images = [];\nlet index = 0;\n\n// 1️⃣ Finde alle <img ...> Tags\nconst placeholderHtml = html.replace(\n  /<img\\b[^>]*>/gi,\n  (match) => {\n    const key = `__IMG_${index}__`;\n    images.push({ key, data: match });   // <-- GANZES IMG-TAG speichern!\n    index++;\n    return key; // Platzhalter rein\n  }\n);\n\n\n// 2️⃣ Ergebnis zurückgeben\nreturn [{\n  json: {\n    placeholderHtml,\n    images,\n    originalHtml: html\n  }\n}];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        256,
+        0
+      ],
+      "id": "e404c91a-acb8-4059-bddd-e208c2368aa2",
+      "name": "Code in JavaScript3"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Get redacted HTML from AI Agent without altering layout\nlet raw = $json.text || $json.output || $json.body || \"\";\n\n// Strip code fences if present, but do not trim or normalize whitespace\nlet defenced = raw\n  .replace(/^```html\r?\n?/i, '')\n  .replace(/^```\r?\n?/i, '')\n  .replace(/\r?\n?```$/i, '');\n\n// Restore <img> tags from placeholders using saved mapping\nconst images = $item(0).$node[\"Code in JavaScript3\"].json[\"images\"] || [];\nconst placeholderRegex = /__IMG_(\\d+)__/g;\nlet restored = defenced.replace(placeholderRegex, (_m, idxStr) => {\n  const idx = Number(idxStr);\n  const entry = images[idx];\n  return entry && entry.data ? entry.data : _m;\n});\n\n// Inject comprehensive CSS reset to eliminate layout shift and achieve pixel-perfect positioning\nconst layoutResetCSS = `\n<style data-layout-reset=\"true\">\n  * {\n    margin: 0 !important;\n    padding: 0 !important;\n    box-sizing: border-box !important;\n    position: relative !important;\n    top: 0 !important;\n    left: 0 !important;\n    page-break-inside: avoid !important;\n  }\n  html, body {\n    margin: 0 !important;\n    padding: 0 !important;\n    position: absolute !important;\n    top: 0 !important;\n    left: 0 !important;\n    width: 100% !important;\n    height: auto !important;\n    transform: translate(0, 0) !important;\n    page-break-before: avoid !important;\n    page-break-after: avoid !important;\n  }\n  @page {\n    margin: 0 !important;\n    padding: 0 !important;\n    size: A4 !important;\n  }\n  body > * {\n    position: relative !important;\n    top: 0 !important;\n    left: 0 !important;\n    transform: translate(0, 0) !important;\n  }\n</style>\n`;\n\n// Optionally inject <base href> for resolving relative URLs if provided\nconst baseHref = $json.baseHref || $item(0).$node[\"Code in JavaScript3\"].json.baseHref || null;\nif (baseHref && !/<base\\b/i.test(restored)) {\n  const baseTag = `<base href=\\\"${baseHref}\\\">`;\n  if (/<head[^>]*>/i.test(restored)) {\n    restored = restored.replace(/<head[^>]*>/i, (m) => m + baseTag);\n  } else {\n    restored = `<head>${baseTag}</head>` + restored;\n  }\n}\n\n// Inject layout reset CSS if not already present\nif (!/data-layout-reset=\"true\"/.test(restored)) {\n  if (/<head[^>]*>/i.test(restored)) {\n    restored = restored.replace(/<head[^>]*>/i, (m) => m + layoutResetCSS);\n  } else {\n    restored = `<head>${layoutResetCSS}</head>` + restored;\n  }\n}\n\n// Return HTML with layout reset\nreturn {\n  json: {\n    html: restored\n  }\n};\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        832,
+        0
+      ],
+      "id": "6795401e-3423-41ca-862d-dfef43bf0e6b",
+      "name": "Code in JavaScript4"
+    }
+  ],
+  "connections": {
+    "When clicking ‘Execute workflow’": {
+      "main": [
+        [
+          {
+            "node": "PDFco Api",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "PDFco Api1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "PDFco Api": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "PDFco Api1": {
+      "main": [
+        []
+      ]
+    },
+    "AI Agent": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript4",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript3": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript4": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "2fc91966791a4aa6c9e533106ac398d3c815ada99af7f0de490756a3b08630f5"
+  }
+}
